@@ -12,18 +12,31 @@ android {
         applicationId = "com.sunnyhome.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
-        versionName = "2.0"
+        // Cada compilación en GitHub sube el número solo: así Android siempre acepta instalarla encima de la anterior.
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0) + 100
+        versionName = "2.1"
         // >>> Pon aquí la dirección de tu Cloudflare Pages (con https:// y / al final).
         // Si lo dejas vacío, la app usa el index.html que viene dentro del APK.
         buildConfigField("String", "WEB_URL", "\"https://sunnyhome.alvarezriosdavidsantiago.workers.dev/\"")
     }
     buildFeatures { buildConfig = true }
+    // Firma fija: con app/sunnyhome.keystore todas las versiones llevan la MISMA firma y se actualizan sin desinstalar.
+    signingConfigs {
+        create("sunny") {
+            val ks = file("sunnyhome.keystore")
+            if (ks.exists()) {
+                storeFile = ks
+                storePassword = "sunnyhome"
+                keyAlias = "sunnyhome"
+                keyPassword = "sunnyhome"
+            }
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = false
-            // Firmado con la clave debug para poder instalarlo directo. Para Play Store usa tu propio keystore.
-            signingConfig = signingConfigs.getByName("debug")
+            // Con sunnyhome.keystore: firma fija (actualiza sin desinstalar). Sin él: clave debug (cambia en cada compilación).
+            signingConfig = if (file("sunnyhome.keystore").exists()) signingConfigs.getByName("sunny") else signingConfigs.getByName("debug")
         }
     }
     compileOptions {
