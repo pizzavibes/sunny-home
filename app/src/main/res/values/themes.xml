@@ -1,0 +1,9 @@
+<resources>
+    <color name="sh_bg">#FFF4D6</color>
+    <style name="Theme.SunnyHome" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:windowBackground">@color/sh_bg</item>
+        <item name="android:statusBarColor">@color/sh_bg</item>
+        <item name="android:navigationBarColor">@color/sh_bg</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>
