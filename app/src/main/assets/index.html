@@ -95,7 +95,7 @@ body{padding-bottom:calc(78px + env(safe-area-inset-bottom,0px))}
 <div id="snb"></div>
 <div style="display:none"><button id="kb">😘 Beso</button><button id="cb">🫂 Arrunchar</button></div>
 <div id="sns">
-<div class="sng" data-g="par"><div class="snt">💞 Pareja</div><div class="snt" style="font-weight:normal;font-size:12px">💡 Toca a tu pareja en la casa (o su estado de arriba) para darle un beso, abrazo, arrunchar…</div><button onclick="openP('dias')">💑 Nuestros días</button><button onclick="mpOpen()">🗺️ Mapa</button><button class="mplb" onclick="mpToggle()">📍 Ubicación</button><button onclick="openP('vbs')">🌟 Visionboards</button></div>
+<div class="sng" data-g="par"><div class="snt">💞 Pareja</div><div class="snt" style="font-weight:normal;font-size:12px">💡 Toca a tu pareja en la casa (o su estado de arriba) para darle un beso, abrazo, arrunchar…</div><button onclick="openP('dias')">💑 Nuestros días</button><button onclick="mpOpen()">🗺️ Mapa</button><button class="mplb" onclick="mpToggle()">📍 Ubicación</button><button onclick="clCall()">📞 Llamar a mi pareja</button><button onclick="openP('vbs')">🌟 Visionboards</button></div>
 <div class="sng" data-g="jue"><div class="snt">🎮 Juegos y aventuras</div><button id="mgbtn">🎮 Minijuego</button><button id="rcb">🏆 Récords</button><button id="rkb">🔥 0</button><button onclick="openP('hab')">🏰 Gremio</button><button onclick="openP('peli')">🎟️ Taquilla de cine</button><button onclick="openP('vnl')">💿 Vinilos</button><button id="seab" onclick="openP('sea')">🗓️ Temporadas</button></div>
 <div class="sng" data-g="age"><div class="snt">🗓️ Agenda</div><button id="calb" onclick="openP('cal')">📅 Calendario</button><button id="almb" onclick="openP('alm')">⏰ Alarmas</button><button onclick="openP('est')">📚 Estudio</button><button onclick="openP('q')">🍳 Pregunta del día</button><button onclick="openP('dias')">💑 Días juntos</button></div>
 <div class="sng" data-g="mas"><div class="snt">☰ Más</div><button id="setb">⚙️ Ajustes</button><button onclick="openP('medals')">🏅 Medallas</button><button onclick="openP('cest')">📊 Estadísticas de cine</button><button onclick="htOpen()">🕶️ Tour VR de la casa</button><button onclick="carOpen()">🌟 Modo Carrera</button><button onclick="openP('dogs')">🐶 Perritos</button><button onclick="openP('hogar')">🏠 Tareas del hogar</button></div>
@@ -471,7 +471,7 @@ let SUBC=null,SUBN=0,SUBF=0,SUBR=0;
 function subscribe(){if(!db||!HM)return;const old=SUBC;SUBC=null;if(old){try{db.removeChannel(old).catch(()=>{})}catch(e){}}let k=db.channel('db'+HM.id+'-'+(++SUBN));SUBC=k;TB.forEach(t=>k=k.on('postgres_changes',{event:'*',schema:'public',table:t,filter:'home_id=eq.'+HM.id},p=>{rf(t);ntf(t,p)}));['notes','plans','photos','tracks','playlists','messages','dojo_podiums','savings_goals','meals','designs'].forEach(t=>{k=k.on('postgres_changes',{event:'DELETE',schema:'public',table:t},()=>rf(t))});k.on('postgres_changes',{event:'UPDATE',schema:'public',table:'homes',filter:'id=eq.'+HM.id},()=>rf('homes')).subscribe(s=>{if(k!==SUBC)return;if(s==='SUBSCRIBED'){SUBF=0;if(SUBR){SUBR=0;TB.forEach(t=>{rf(t).catch(()=>{})})}}else if(s==='CHANNEL_ERROR'||s==='TIMED_OUT'||s==='CLOSED'){SUBR=1;const ms=Math.min(2500*Math.pow(2,SUBF++),30000);setTimeout(()=>{if(k===SUBC)subscribe()},ms)}})}
 let lb=0,bt=null;
 function trk(){clearTimeout(bt);bt=setTimeout(()=>{lb=Date.now();if(db&&U)db.from('members').update({room,px:ch[0].ti,py:ch[0].tj}).eq('user_id',U.id).then(()=>{})},Math.max(0,1500-(Date.now()-lb)))}
-function presence1(){if(!db||!HM)return;const k=pc=db.channel('pr'+HM.id);k.on('broadcast',{event:'hug'},()=>{hugfx();if(document.hidden)notify('🤗 '+pn(),'te mandó un abrazo','hug')}).on('broadcast',{event:'kiss'},()=>{kissfx(false);if(document.hidden)notify('😘 '+pn(),'te mandó un beso','kiss')}).on('broadcast',{event:'act'},e=>actrecv(e.payload)).on('broadcast',{event:'fight'},e=>fgrecv(e.payload)).on('broadcast',{event:'vinyl'},e=>mrecv(e.payload)).on('broadcast',{event:'cuddle'},e=>cudrecv(e.payload)).on('broadcast',{event:'bubbles'},e=>{bub=!!(e.payload&&e.payload.on)}).subscribe(s=>{if(k!==pc)return;if(s==='SUBSCRIBED'){NETF=0;NETBAD=0;$('#st').textContent='● conectado';trk();paResume();if(PAV&&PAV.remote)setTimeout(paBeat,300);netPull()}else{$('#st').textContent='○ sin conexión ('+s+')';netSoon()}})}
+function presence1(){if(!db||!HM)return;const k=pc=db.channel('pr'+HM.id);k.on('broadcast',{event:'hug'},()=>{hugfx();if(document.hidden)notify('🤗 '+pn(),'te mandó un abrazo','hug')}).on('broadcast',{event:'kiss'},()=>{kissfx(false);if(document.hidden)notify('😘 '+pn(),'te mandó un beso','kiss')}).on('broadcast',{event:'act'},e=>actrecv(e.payload)).on('broadcast',{event:'fight'},e=>fgrecv(e.payload)).on('broadcast',{event:'vinyl'},e=>mrecv(e.payload)).on('broadcast',{event:'cuddle'},e=>cudrecv(e.payload)).on('broadcast',{event:'call'},e=>callRecv(e.payload)).on('broadcast',{event:'callack'},e=>callAck(e.payload)).on('broadcast',{event:'callend'},e=>callEnd(e.payload)).on('broadcast',{event:'bubbles'},e=>{bub=!!(e.payload&&e.payload.on)}).subscribe(s=>{if(k!==pc)return;if(s==='SUBSCRIBED'){NETF=0;NETBAD=0;$('#st').textContent='● conectado';trk();paResume();if(PAV&&PAV.remote)setTimeout(paBeat,300);netPull()}else{$('#st').textContent='○ sin conexión ('+s+')';netSoon()}})}
 // ===== red: gestor de conexión (reconstruye el canal si se queda colgado, reconecta al volver a la app / a internet) =====
 let NETF=0,NETT=0,NETBAD=0,NETBUSY=0;
 const netSock=()=>{try{return !!db.realtime.isConnected()}catch(e){return false}};
@@ -5410,4 +5410,69 @@ V.taller=()=>{const t=TLD(),cars=t.cars,pend=cars.reduce((a,c)=>a+tlPend(c),0),s
   (showForm?`<div style="border:1px dashed var(--ln,#0005);border-radius:12px;padding:8px 10px;margin:8px 0"><b>🚗 Nuevo carro</b><p style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0"><input type="text" id="tlm" list="tlml" maxlength="24" placeholder="Marca (Mazda, Renault…)" style="flex:1;min-width:120px"><datalist id="tlml">${TLM.map(m=>`<option value="${m}">`).join('')}</datalist><input type="text" id="tlp" maxlength="8" placeholder="Placa (ABC123)" oninput="this.value=this.value.toUpperCase().replace(/[^A-Z0-9 -]/g,'')" style="width:130px;font-weight:700;letter-spacing:2px"></p><p style="margin:6px 0"><input type="text" id="tlmo" maxlength="24" placeholder="Modelo o año (opcional)" style="width:100%;box-sizing:border-box"></p><p style="margin:6px 0">Color ${TLCO.map(c=>`<button class="tlsw" data-c="${c[1]}" title="${c[0]}" onclick="tlPick('${c[1]}')" style="width:28px;height:28px;min-height:0;padding:0;border-radius:50%;background:${c[1]};vertical-align:middle;outline:${TLS.col===c[1]?'3px solid #fff':'none'}"></button>`).join(' ')}</p><p style="margin:6px 0"><button onclick="tlAdd()">➕ Agregar al taller</button>${cars.length?' <button onclick="tlForm()">Cancelar</button>':''}</p><small>Se crea con una lista de revisión lista para usar (aceite, frenos, llantas, luces, batería, SOAT…); puedes agregarle o quitarle tareas a cada carro.</small></div>`:`<p><button onclick="tlForm()">➕ Registrar otro carro</button></p>`)+cl()};
 try{tlPaint()}catch(e){}
 
+
+// ===== v48: LLAMADA A LA PAREJA + RECORDATORIO DE TAREAS =====
+document.head.insertAdjacentHTML('beforeend','<style>#clo{position:fixed;inset:0;z-index:99;background:linear-gradient(160deg,#2a1f4a,#0f1a2a);color:#fff;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:20px}#clo .ci{font-size:72px;animation:clr 1s infinite}#clo button{font:inherit;font-size:18px;padding:12px 24px;border-radius:30px;border:0;cursor:pointer;margin:4px}#cla{background:#2ecc71;color:#fff}#clx{background:#e74c3c;color:#fff}@keyframes clr{0%,100%{transform:rotate(-14deg)}50%{transform:rotate(14deg)}}</style>');
+document.body.insertAdjacentHTML('beforeend','<div id="clo"><div class="ci">📞</div><h2 id="clt"></h2><div id="cls"></div><div><button id="cla" onclick="clAnswer()">Contestar</button><button id="clx" onclick="clHang()">Colgar</button></div></div>');
+const CL={st:'',id:'',ring:null,to:null,hide:null,nt:0};
+const clSend=(ev,pl)=>{try{pc&&pc.send({type:'broadcast',event:ev,payload:{...pl,from:U.id}})}catch(e){}};
+function clTone(){try{const c=wctx(),t=c.currentTime,g=c.createGain();g.gain.value=.22;g.connect(c.destination);[0,.22,.44,.66].forEach((d,i)=>{const o=c.createOscillator();o.type='sine';o.frequency.value=i%2?1046:784;o.connect(g);o.start(t+d);o.stop(t+d+.18)})}catch(e){}}
+function clRing(on){clearInterval(CL.ring);CL.ring=null;if(!on)return;const b=()=>{if(!(pushOn()&&away_()))clTone();try{navigator.vibrate&&navigator.vibrate([400,200,400])}catch(e){}if(CL.st==='in'&&away_()&&Date.now()-CL.nt>5000){CL.nt=Date.now();notify('📞 '+pn()+' te está llamando','Abre la app para contestar','call-'+CL.id,true)}};b();CL.ring=setInterval(b,2200)}
+function clShow(t,sub,ans,hang){clearTimeout(CL.hide);$('#clt').textContent=t;$('#cls').textContent=sub||'';$('#cla').style.display=ans?'':'none';$('#clx').style.display=hang?'':'none';$('#clo').style.display='flex'}
+function clEnd(t,sub){clRing(false);clearTimeout(CL.to);CL.st='';CL.id='';if(t){clShow(t,sub||'',0,0);CL.hide=setTimeout(()=>{$('#clo').style.display='none'},2600)}else $('#clo').style.display='none'}
+function clCall(){if(!HM||!U)return toast('Entra primero a tu casa');if(!pt())return toast('Aún no tienes pareja en la casa');if(CL.st)return;
+try{$('#p').style.display='none'}catch(e){}
+CL.st='out';CL.id=uid().slice(0,8);clShow('Llamando a '+pn()+'…','Sonando en su celular',0,1);clSend('call',{id:CL.id});try{db.functions.invoke('push',{body:{type:'call',home_id:HM.id,id:CL.id}}).catch(()=>{})}catch(e){}
+let k=0;CL.ring=setInterval(()=>{if(++k%2)try{navigator.vibrate&&navigator.vibrate(120)}catch(e){}},1100);
+CL.to=setTimeout(()=>{const id=CL.id;clSend('callend',{id});clEnd('📵 No contestó',pn()+' no respondió la llamada')},45000)}
+function callRecv(p){if(!p||p.from===U.id||!HM)return;if(CL.st){clSend('callend',{id:p.id});return}
+CL.st='in';CL.id=p.id;try{$('#p').style.display='none'}catch(e){}
+clShow('📞 '+pn()+' te está llamando','Toca Contestar para avisarle que ya estás aquí 💞',1,1);clRing(true);
+CL.to=setTimeout(()=>{const was=CL.st==='in';clEnd('📵 Llamada perdida','De '+pn());if(was)notify('📵 Llamada perdida','De '+pn(),'callm',false)},45000)}
+function callAck(p){if(!p||CL.st!=='out'||p.id!==CL.id)return;clRing(false);clearTimeout(CL.to);toast('💞 '+pn()+' contestó',4000);clEnd('💞 '+pn()+' contestó','¡Ya está contigo!');if(away_())notify('💞 '+pn()+' contestó tu llamada','','callok',false)}
+function callEnd(p){if(!p||!CL.st||p.id!==CL.id)return;if(CL.st==='in')clEnd('📵 Llamada perdida','De '+pn());else clEnd('📵 '+pn()+' no puede atender ahora','')}
+function clAnswer(){if(CL.st!=='in')return;clSend('callack',{id:CL.id});clEnd('💞 Contestaste','Ya le avisamos a '+pn())}
+function clHang(){if(!CL.st)return;clSend('callend',{id:CL.id});clEnd('','')}
+
+// recordatorio diario de tareas (cada quien en su celular)
+const trGet=()=>{try{return{on:1,t:'09:00',...JSON.parse(localStorage.getItem('trem_'+(U?U.id:'x'))||'{}')}}catch(e){return{on:1,t:'09:00'}}};
+function trSet(o){try{localStorage.setItem('trem_'+(U?U.id:'x'),JSON.stringify({...trGet(),...o}))}catch(e){}}
+function trList(){const td=dk(),wd=(new Date().getDay()+6)%7,H=(D.hab_items||[]).filter(i=>i.owner===U.id);
+const todo=H.filter(i=>i.kind==='todo'&&!i.done&&(!i.due||i.due<=td)),dly=H.filter(i=>i.kind==='daily'&&((i.days>>wd)&1)&&i.last!==td);
+let hog=[];try{if(HG&&HG.d)hog=HG.d.ch.filter(c=>hgDue(c)&&(c.au===U.id||(c.ro&&hgOt()&&c.au!==hgOt())))}catch(e){}
+return{todo,dly,hog}}
+function trFire(){const L=trList(),n=L.todo.length+L.dly.length+L.hog.length;if(!n)return;
+const names=[...L.todo.map(i=>i.title),...L.dly.map(i=>i.title),...L.hog.map(c=>c.n)].slice(0,3).join(', ');
+const parts=[];if(L.todo.length)parts.push(L.todo.length+(L.todo.length>1?' pendientes':' pendiente'));if(L.dly.length)parts.push(L.dly.length+(L.dly.length>1?' rutinas':' rutina'));if(L.hog.length)parts.push(L.hog.length+' del hogar');
+alertP('📋 Hoy te toca: '+parts.join(' · '),names+(n>3?'…':''),'trem',true)}
+setInterval(async()=>{try{if(!HM||!U||performance.now()<25000)return;const c=trGet();if(!c.on)return;const n=new Date();if(String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0')<c.t)return;const k='trl_'+U.id,day=dk();if(localStorage.getItem(k)===day)return;localStorage.setItem(k,day);if(!HG.d){try{await hgLoad()}catch(e){}}trFire()}catch(e){}},30000);
+{const h0=V.hab;if(h0)V.hab=()=>{const c=trGet();return h0()+`<p>🔔 Recordarme mis pendientes cada día a las <input type="time" value="${esc(c.t)}" onchange="trSet({t:this.value||'09:00'})"> <label><input type="checkbox" ${c.on?'checked':''} onchange="trSet({on:this.checked?1:0})"> activado</label><br><small>Avisa de tus tareas, rutinas y tareas del hogar de hoy. Cada uno lo configura en su celular.</small></p>`}}
+
+// ===== v49: PUSH (Firebase) + recordatorios nativos =====
+const PUSH={tok:'',ok:0,err:0};
+const hasNat=()=>!!(window.AndroidBridge&&AndroidBridge.getFcmToken),pushOn=()=>hasNat()&&!!PUSH.ok;
+// registra el token de este celular en Supabase para que el servidor pueda avisarle
+async function pushTick(){try{if(!hasNat()||!HM||!U)return;const t=AndroidBridge.getFcmToken();if(!t||(t===PUSH.tok&&PUSH.ok))return;
+const r=await db.rpc('register_push_token',{p_token:t,p_home:String(HM.id)});
+if(r.error){if(!PUSH.err){PUSH.err=1;console.warn('push: falta ejecutar push.sql en Supabase',r.error)}return}
+PUSH.tok=t;PUSH.ok=1;PUSH.err=0;AndroidBridge.pushReady(true)}catch(e){}}
+setInterval(pushTick,8000);setTimeout(pushTick,3000);
+// texto de "tus pendientes de hoy"
+function trMsg(){const L=trList(),n=L.todo.length+L.dly.length+L.hog.length,names=[...L.todo.map(i=>i.title),...L.dly.map(i=>i.title),...L.hog.map(c=>c.n)].slice(0,3).join(', '),parts=[];
+if(L.todo.length)parts.push(L.todo.length+(L.todo.length>1?' pendientes':' pendiente'));if(L.dly.length)parts.push(L.dly.length+(L.dly.length>1?' rutinas':' rutina'));if(L.hog.length)parts.push(L.hog.length+' del hogar');
+return{n,t:'📋 Hoy te toca: '+parts.join(' · '),b:names+(n>3?'…':'')}}
+// avisa a Android la hora de los recordatorios y su texto (Android los dispara aunque la app esté cerrada)
+function pushSync(){try{if(!window.AndroidBridge||!AndroidBridge.setReminder||!HM||!U||!D)return;
+if(!HG.d&&typeof hgLoad==='function')hgLoad().catch(()=>{});
+const q=qrGet(),t=trGet(),td=dk();
+AndroidBridge.setReminder('q',!!q.on,q.t);AndroidBridge.setReminder('t',!!t.on,t.t);
+const A=D.answers||[],mine=A.some(r=>r.day===td&&r.user_id===U.id),other=A.some(r=>r.day===td&&r.user_id!==U.id);
+AndroidBridge.skipToday('q',mine?td:'');
+AndroidBridge.setReminderText('q','🍳 Pregunta del día'+(other?' · tu pareja ya respondió 👀':''),String(Q[qi()]||'¿Ya respondiste?'));
+const m=trMsg();AndroidBridge.skipToday('t',m.n?'':td);if(m.n)AndroidBridge.setReminderText('t',m.t,m.b)}catch(e){}}
+setInterval(pushSync,60000);setTimeout(pushSync,7000);
+// abrir la pantalla correcta al tocar una notificación
+function fcmCall(id,ts){let k=0;const go=()=>{if(!ts||Date.now()-ts>45000||CL.st)return;if(!HM||!U||!pc){if(++k<40)setTimeout(go,500);return}callRecv({id:id,from:'push'})};go()}
+function fcmOpen(k,id,ts){try{if(k==='chat')goChat();else if(k==='call')fcmCall(id,+ts);else if(k==='q'||k==='t'){let n=0;const g=()=>{if(HM&&U&&D&&D.answers)openP(k==='q'?'q':'hab');else if(++n<40)setTimeout(g,500)};g()}}catch(e){}}
+try{const q=new URLSearchParams(location.search);if(q.get('call')){const c=q.get('call'),ts=q.get('ts');history.replaceState(null,'',location.pathname);fcmOpen('call',c,ts)}else if(q.get('open')==='q'||q.get('open')==='t'){const o=q.get('open');history.replaceState(null,'',location.pathname);fcmOpen(o)}}catch(e){}
 </script></body></html>

@@ -3,9 +3,6 @@ package com.sunnyhome.app
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.DownloadManager
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -18,12 +15,12 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.webkit.WebViewAssetLoader
-import androidx.webkit.WebViewFeature
 import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import com.google.firebase.messaging.FirebaseMessaging
 
 class MainActivity : AppCompatActivity() {
 
@@ -38,7 +35,8 @@ class MainActivity : AppCompatActivity() {
     companion object {
         const val HOST = "appassets.androidplatform.net"
         const val LOCAL = "https://$HOST/assets/index.html"
-        const val CHANNEL = "sunnyhome"
+        @Volatile var visible = false
+
         // Reemplaza Notification / showNotification de la web por notificaciones nativas de Android
         const val JS = """(function(){if(window.__shn)return;window.__shn=1;var B=window.AndroidBridge;if(!B)return;
 function N(t,o){o=o||{};B.notify(String(t||''),String(o.body||''),String(o.tag||''));this.close=function(){};this.onclick=null}
@@ -70,8 +68,8 @@ try{ServiceWorkerRegistration.prototype.showNotification=function(t,o){o=o||{};B
                 if (ok.isEmpty()) req.deny() else req.grant(ok.toTypedArray())
                 pendingWebPerm = null
             }
-            pendingGeoCb?.let {
-                it.invoke(pendingGeoOrigin,
+            pendingGeoCb?.let { cb ->
+                cb.invoke(pendingGeoOrigin,
                     granted(Manifest.permission.ACCESS_FINE_LOCATION) || granted(Manifest.permission.ACCESS_COARSE_LOCATION), false)
                 pendingGeoCb = null
             }
@@ -82,23 +80,28 @@ try{ServiceWorkerRegistration.prototype.showNotification=function(t,o){o=o||{};B
 
     inner class Bridge {
         @JavascriptInterface fun requestNotif() { runOnUiThread { askNotif() } }
+
         @JavascriptInterface fun notify(title: String, body: String, tag: String) {
-            if (!NotificationManagerCompat.from(this@MainActivity).areNotificationsEnabled()) return
-            val pi = PendingIntent.getActivity(
-                this@MainActivity, 0,
-                Intent(this@MainActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            val n = NotificationCompat.Builder(this@MainActivity, CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
-                .setContentTitle(title.ifBlank { "SunnyHome" })
-                .setContentText(body)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-                .setContentIntent(pi).setAutoCancel(true)
-                .setPriority(NotificationCompat.PRIORITY_HIGH).build()
-            try {
-                NotificationManagerCompat.from(this@MainActivity)
-                    .notify(if (tag.isNotEmpty()) tag.hashCode() else System.currentTimeMillis().toInt(), n)
-            } catch (_: SecurityException) { }
+            val sp = Sh.sp(this@MainActivity)
+            // Los recordatorios los dispara Android (alarma); con push activo, mensajes/notas/fotos/respuestas/llamadas los manda el servidor
+            if (tag == "qrem" || tag == "trem") return
+            val pushCovered = tag.startsWith("chat-") || tag.startsWith("note-") || tag.startsWith("call-") || tag == "photo" || tag == "qa"
+            if (pushCovered && sp.getBoolean("push_on", false)) return
+            Notifier.show(
+                this@MainActivity, title, body,
+                if (tag.isNotEmpty()) tag.hashCode() else System.currentTimeMillis().toInt(),
+                open = if (tag.startsWith("chat")) "chat" else ""
+            )
+        }
+
+        @JavascriptInterface fun getFcmToken(): String = Sh.sp(this@MainActivity).getString("fcm", "") ?: ""
+        @JavascriptInterface fun pushReady(on: Boolean) { Sh.sp(this@MainActivity).edit().putBoolean("push_on", on).apply() }
+        @JavascriptInterface fun setReminder(k: String, on: Boolean, hhmm: String) { Reminders.set(this@MainActivity, k, on, hhmm) }
+        @JavascriptInterface fun setReminderText(k: String, title: String, body: String) {
+            Sh.sp(this@MainActivity).edit().putString("rem_title_$k", title).putString("rem_body_$k", body).apply()
+        }
+        @JavascriptInterface fun skipToday(k: String, day: String) {
+            Sh.sp(this@MainActivity).edit().putString("rem_skip_$k", day).apply()
         }
     }
 
@@ -112,15 +115,29 @@ try{ServiceWorkerRegistration.prototype.showNotification=function(t,o){o=o||{};B
         catch (_: Exception) { Toast.makeText(this, "No hay app para abrir esto", Toast.LENGTH_SHORT).show() }
     }
 
+    /** Dirección inicial: si abriste la app desde una notificación, la web sabe a qué pantalla ir. */
+    private fun startUrl(i: Intent?): String {
+        val base = if (remote.isBlank()) LOCAL else remote
+        return when (val open = i?.getStringExtra("open") ?: "") {
+            "chat" -> "$base?open=chat"
+            "call" -> "$base?call=${Uri.encode(i?.getStringExtra("call_id") ?: "")}&ts=${i?.getLongExtra("ts", 0L) ?: 0L}"
+            "q", "t" -> "$base?open=$open"
+            else -> base
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        if (Build.VERSION.SDK_INT >= 26) {
-            (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(
-                NotificationChannel(CHANNEL, "SunnyHome", NotificationManager.IMPORTANCE_HIGH))
-        }
+        Notifier.channels(this)
         askNotif()
+        // Token de Firebase para recibir push (si falta google-services.json, simplemente no se activa)
+        try {
+            FirebaseMessaging.getInstance().token.addOnSuccessListener { t ->
+                Sh.sp(this).edit().putString("fcm", t).apply()
+            }
+        } catch (_: Exception) { }
 
         val loader = WebViewAssetLoader.Builder()
             .setDomain(HOST)
@@ -214,7 +231,28 @@ try{ServiceWorkerRegistration.prototype.showNotification=function(t,o){o=o||{};B
             override fun handleOnBackPressed() { if (web.canGoBack()) web.goBack() else moveTaskToBack(true) }
         })
 
-        if (savedInstanceState != null) web.restoreState(savedInstanceState) else web.loadUrl(if (remote.isBlank()) LOCAL else remote)
+        if (savedInstanceState != null) web.restoreState(savedInstanceState) else web.loadUrl(startUrl(intent))
+    }
+
+    // La app ya estaba abierta y tocaste una notificación: ir a la pantalla correcta
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val open = intent.getStringExtra("open") ?: return
+        if (open.isEmpty()) return
+        val id = (intent.getStringExtra("call_id") ?: "").replace("'", "")
+        web.evaluateJavascript("window.fcmOpen&&fcmOpen('$open','$id',${intent.getLongExtra("ts", 0L)})", null)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        visible = true
+        NotificationManagerCompat.from(this).cancel(Notifier.CALL_ID)
+    }
+
+    override fun onStop() {
+        visible = false
+        super.onStop()
     }
 
     override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); web.saveState(out) }

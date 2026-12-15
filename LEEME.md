@@ -23,3 +23,6 @@ Si no hay internet, la app abre la copia incluida en el APK (`app/src/main/asset
 - Firmado con clave debug: sirve para instalar directo. Para Play Store crea tu keystore.
 - Las notificaciones salen mientras la app está abierta o en segundo plano reciente (la web las genera con su propio temporizador).
 - Descargas tipo `blob:` no están soportadas (las http sí).
+
+## Notificaciones push
+Mira **PUSH-SETUP.md** (Firebase + Supabase). Sin eso la app funciona, pero los avisos solo llegan con la app abierta o en segundo plano reciente.
