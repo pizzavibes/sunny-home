@@ -10,6 +10,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.Message
+import android.text.TextUtils
+import android.util.Log
+import android.view.ViewGroup
 import android.webkit.*
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -29,6 +32,7 @@ class MainActivity : AppCompatActivity() {
     private var pendingWebPerm: PermissionRequest? = null
     private var pendingGeoOrigin: String? = null
     private var pendingGeoCb: GeolocationPermissions.Callback? = null
+    private var fell = false   // ya se intentó la copia local del APK
     private val remote = BuildConfig.WEB_URL.trim()
     private val remoteHost: String? get() = if (remote.isBlank()) null else Uri.parse(remote).host
 
@@ -82,6 +86,10 @@ try{ServiceWorkerRegistration.prototype.showNotification=function(t,o){o=o||{};B
         @JavascriptInterface fun requestNotif() { runOnUiThread { askNotif() } }
 
         @JavascriptInterface fun notify(title: String, body: String, tag: String) {
+            try { notifyImpl(title, body, tag) } catch (e: Exception) { Log.e("SunnyHome", "notify", e) }
+        }
+
+        private fun notifyImpl(title: String, body: String, tag: String) {
             val sp = Sh.sp(this@MainActivity)
             // Los recordatorios los dispara Android (alarma); con push activo, mensajes/notas/fotos/respuestas/llamadas los manda el servidor
             if (tag == "qrem" || tag == "trem") return
@@ -96,7 +104,9 @@ try{ServiceWorkerRegistration.prototype.showNotification=function(t,o){o=o||{};B
 
         @JavascriptInterface fun getFcmToken(): String = Sh.sp(this@MainActivity).getString("fcm", "") ?: ""
         @JavascriptInterface fun pushReady(on: Boolean) { Sh.sp(this@MainActivity).edit().putBoolean("push_on", on).apply() }
-        @JavascriptInterface fun setReminder(k: String, on: Boolean, hhmm: String) { Reminders.set(this@MainActivity, k, on, hhmm) }
+        @JavascriptInterface fun setReminder(k: String, on: Boolean, hhmm: String) {
+            try { Reminders.set(this@MainActivity, k, on, hhmm) } catch (e: Exception) { Log.e("SunnyHome", "setReminder", e) }
+        }
         @JavascriptInterface fun setReminderText(k: String, title: String, body: String) {
             Sh.sp(this@MainActivity).edit().putString("rem_title_$k", title).putString("rem_body_$k", body).apply()
         }
@@ -113,6 +123,23 @@ try{ServiceWorkerRegistration.prototype.showNotification=function(t,o){o=o||{};B
     private fun openExternal(u: Uri) {
         try { startActivity(Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         catch (_: Exception) { Toast.makeText(this, "No hay app para abrir esto", Toast.LENGTH_SHORT).show() }
+    }
+
+    /** Primero intenta la copia incluida en el APK; si ya se intentó (o no existe), muestra el error en pantalla. */
+    private fun fallback(v: WebView, why: String) {
+        Log.w("SunnyHome", "Falla al cargar $remote: $why")
+        if (!fell && remote.isNotBlank()) { fell = true; v.loadUrl(LOCAL) } else showErr(v, why)
+    }
+
+    /** Nunca más pantalla blanca: si algo falla, se ve el motivo y un botón para reintentar. */
+    private fun showErr(v: WebView, msg: String) {
+        Log.e("SunnyHome", "Error de carga: $msg")
+        val retry = if (remote.isBlank()) LOCAL else remote
+        val html = "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'></head>" +
+            "<body style='font-family:sans-serif;background:#FFF4D6;color:#4a2f27;padding:28px;text-align:center'>" +
+            "<h2>☀️ SunnyHome no pudo abrir</h2><p>${TextUtils.htmlEncode(msg)}</p>" +
+            "<p><a href='$retry' style='font-size:20px'>🔄 Reintentar</a></p></body></html>"
+        v.loadDataWithBaseURL("https://$HOST/error", html, "text/html", "UTF-8", null)
     }
 
     /** Dirección inicial: si abriste la app desde una notificación, la web sabe a qué pantalla ir. */
@@ -144,6 +171,7 @@ try{ServiceWorkerRegistration.prototype.showNotification=function(t,o){o=o||{};B
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
             .build()
 
+        WebView.setWebContentsDebuggingEnabled(true)   // chrome://inspect (puedes poner false cuando todo funcione)
         web = WebView(this)
         setContentView(web)
 
@@ -174,15 +202,46 @@ try{ServiceWorkerRegistration.prototype.showNotification=function(t,o){o=o||{};B
             }
             // Sin internet (o web caída): abre la copia que va dentro del APK
             override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) {
-                if (r.isForMainFrame && remote.isNotBlank() && r.url.toString().startsWith(remote)) v.loadUrl(LOCAL)
+                if (!r.isForMainFrame) return
+                val u = r.url.toString()
+                when {
+                    remote.isNotBlank() && u.startsWith(remote) -> fallback(v, "${e.description} (${e.errorCode})")
+                    u.startsWith(LOCAL) -> showErr(v, "No se encontró la copia incluida en la app (falta app/src/main/assets/index.html). ${e.description}")
+                }
+            }
+            override fun onReceivedHttpError(v: WebView, r: WebResourceRequest, e: WebResourceResponse) {
+                if (!r.isForMainFrame || e.statusCode < 400) return
+                val u = r.url.toString()
+                when {
+                    remote.isNotBlank() && u.startsWith(remote) -> fallback(v, "El sitio respondió HTTP ${e.statusCode}")
+                    u.startsWith(LOCAL) -> showErr(v, "La copia incluida respondió HTTP ${e.statusCode} (falta app/src/main/assets/index.html)")
+                }
+            }
+            override fun onReceivedSslError(v: WebView, h: SslErrorHandler, e: android.net.http.SslError) {
+                h.cancel(); showErr(v, "Error de certificado SSL. Revisa la fecha y la hora del teléfono.")
+            }
+            override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean {
+                Log.e("SunnyHome", "Se cerró el proceso del WebView (crash=${d.didCrash()})")
+                runOnUiThread {
+                    (v.parent as? ViewGroup)?.removeView(v); v.destroy()
+                    Toast.makeText(this@MainActivity, "El visor se reinició", Toast.LENGTH_SHORT).show()
+                    recreate()
+                }
+                return true
             }
             override fun onPageStarted(v: WebView, url: String?, f: android.graphics.Bitmap?) {
+                if (url != null && remote.isNotBlank() && url.startsWith(remote)) fell = false
                 if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
                     v.evaluateJavascript(JS, null)
             }
         }
 
         web.webChromeClient = object : WebChromeClient() {
+            override fun onConsoleMessage(m: ConsoleMessage): Boolean {
+                if (m.messageLevel() == ConsoleMessage.MessageLevel.ERROR)
+                    Log.e("SunnyHome", "JS: ${m.message()} (${m.sourceId()}:${m.lineNumber()})")
+                return true
+            }
             override fun onGeolocationPermissionsShowPrompt(origin: String, cb: GeolocationPermissions.Callback) {
                 if (granted(Manifest.permission.ACCESS_FINE_LOCATION)) { cb.invoke(origin, true, false); return }
                 pendingGeoOrigin = origin; pendingGeoCb = cb
@@ -231,7 +290,7 @@ try{ServiceWorkerRegistration.prototype.showNotification=function(t,o){o=o||{};B
             override fun handleOnBackPressed() { if (web.canGoBack()) web.goBack() else moveTaskToBack(true) }
         })
 
-        if (savedInstanceState != null) web.restoreState(savedInstanceState) else web.loadUrl(startUrl(intent))
+        web.loadUrl(startUrl(intent))
     }
 
     // La app ya estaba abierta y tocaste una notificación: ir a la pantalla correcta
@@ -255,5 +314,4 @@ try{ServiceWorkerRegistration.prototype.showNotification=function(t,o){o=o||{};B
         super.onStop()
     }
 
-    override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); web.saveState(out) }
 }
