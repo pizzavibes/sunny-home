@@ -110,6 +110,14 @@ try{ServiceWorkerRegistration.prototype.showNotification=function(t,o){o=o||{};B
         @JavascriptInterface fun setReminderText(k: String, title: String, body: String) {
             Sh.sp(this@MainActivity).edit().putString("rem_title_$k", title).putString("rem_body_$k", body).apply()
         }
+        // Alarmas nativas (la web manda aquí la lista completa cada vez que cambia)
+        @JavascriptInterface fun setAlarms(json: String) {
+            try { Alarms.sync(this@MainActivity, json) } catch (e: Exception) { Log.e("SunnyHome", "setAlarms", e) }
+        }
+        @JavascriptInterface fun alarmStatus(): String =
+            try { Alarms.status(this@MainActivity) } catch (e: Exception) { "ok" }
+        @JavascriptInterface fun alarmFix() { runOnUiThread { Alarms.openFix(this@MainActivity) } }
+
         @JavascriptInterface fun skipToday(k: String, day: String) {
             Sh.sp(this@MainActivity).edit().putString("rem_skip_$k", day).apply()
         }

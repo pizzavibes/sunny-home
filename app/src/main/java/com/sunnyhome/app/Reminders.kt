@@ -63,5 +63,6 @@ class ReminderReceiver : BroadcastReceiver() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, i: Intent) {
         Reminders.schedule(ctx, "q"); Reminders.schedule(ctx, "t")
+        Alarms.rescheduleAll(ctx)   // alarmas despertador nativas
     }
 }
