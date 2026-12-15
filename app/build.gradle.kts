@@ -9,11 +9,11 @@ android {
         applicationId = "com.sunnyhome.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
+        versionCode = 2
         versionName = "1.0"
         // >>> Pon aquí la dirección de tu Cloudflare Pages (con https:// y / al final).
         // Si lo dejas vacío, la app usa el index.html que viene dentro del APK.
-        buildConfigField("String", "WEB_URL", "\"\"")
+        buildConfigField("String", "WEB_URL", "\"https://sunnyhome.alvarezriosdavidsantiago.workers.dev/\"")
     }
     buildFeatures { buildConfig = true }
     buildTypes {
