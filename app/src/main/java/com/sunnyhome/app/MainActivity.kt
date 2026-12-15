@@ -32,10 +32,12 @@ class MainActivity : AppCompatActivity() {
     private var pendingWebPerm: PermissionRequest? = null
     private var pendingGeoOrigin: String? = null
     private var pendingGeoCb: GeolocationPermissions.Callback? = null
+    private val remote = BuildConfig.WEB_URL.trim()
+    private val remoteHost: String? get() = if (remote.isBlank()) null else Uri.parse(remote).host
 
     companion object {
         const val HOST = "appassets.androidplatform.net"
-        const val START = "https://$HOST/assets/index.html"
+        const val LOCAL = "https://$HOST/assets/index.html"
         const val CHANNEL = "sunnyhome"
         // Reemplaza Notification / showNotification de la web por notificaciones nativas de Android
         const val JS = """(function(){if(window.__shn)return;window.__shn=1;var B=window.AndroidBridge;if(!B)return;
@@ -143,15 +145,19 @@ try{ServiceWorkerRegistration.prototype.showNotification=function(t,o){o=o||{};B
         web.addJavascriptInterface(Bridge(), "AndroidBridge")
 
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            WebViewCompat.addDocumentStartJavaScript(web, JS, setOf("https://$HOST"))
+            WebViewCompat.addDocumentStartJavaScript(web, JS, setOf("https://$HOST") + (remoteHost?.let { setOf("https://$it") } ?: emptySet()))
         }
 
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest) =
                 loader.shouldInterceptRequest(r.url)
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
-                if (r.url.host == HOST) return false
+                if (r.url.host == HOST || r.url.host == remoteHost) return false
                 openExternal(r.url); return true
+            }
+            // Sin internet (o web caída): abre la copia que va dentro del APK
+            override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) {
+                if (r.isForMainFrame && remote.isNotBlank() && r.url.toString().startsWith(remote)) v.loadUrl(LOCAL)
             }
             override fun onPageStarted(v: WebView, url: String?, f: android.graphics.Bitmap?) {
                 if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT))
@@ -208,7 +214,7 @@ try{ServiceWorkerRegistration.prototype.showNotification=function(t,o){o=o||{};B
             override fun handleOnBackPressed() { if (web.canGoBack()) web.goBack() else moveTaskToBack(true) }
         })
 
-        if (savedInstanceState != null) web.restoreState(savedInstanceState) else web.loadUrl(START)
+        if (savedInstanceState != null) web.restoreState(savedInstanceState) else web.loadUrl(if (remote.isBlank()) LOCAL else remote)
     }
 
     override fun onSaveInstanceState(out: Bundle) { super.onSaveInstanceState(out); web.saveState(out) }

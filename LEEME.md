@@ -13,8 +13,10 @@ Ubicación, cámara, micrófono, subir archivos y notificaciones funcionan de fo
 Abrir la carpeta → esperar el Sync → **Build → Build APK(s)**.
 O por terminal: `./gradlew assembleRelease` → `app/build/outputs/apk/release/`.
 
-## Actualizar la app web
-Reemplaza `app/src/main/assets/index.html`, sube `versionCode` en `app/build.gradle.kts` y vuelve a compilar.
+## Actualizar la app (modo Cloudflare Pages)
+En `app/build.gradle.kts` pon tu dirección en `WEB_URL` (ej. `https://sunnyhome.pages.dev/`) y compila UNA vez.
+Desde ahí, cada deploy del index en Cloudflare Pages se ve en la app al abrirla. Solo recompilas si cambias la parte nativa.
+Si no hay internet, la app abre la copia incluida en el APK (`app/src/main/assets/index.html`).
 
 ## Notas
 - La app se sirve desde `https://appassets.androidplatform.net` (origen seguro, necesario para GPS/cámara). Los datos guardados (localStorage) viven en ese origen.
